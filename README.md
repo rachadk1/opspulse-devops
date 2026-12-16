@@ -67,6 +67,10 @@ practical use case for implementing modern DevOps practices.
 
 🚧 Work in progress
 
+## Contributing
+
+See the [Conventional Commits guide](CONTRIBUTING.md) for message formats and OpsPulse examples.
+
 ## Author
 
 Rachad Kouakou
