@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Incident desk · OpsPulse</title>
+<link rel="stylesheet" href="/static/css/desk.css">
+<script defer src="/static/js/desk.js"></script>
+<header><nav><svg width="38" height="36" viewBox="0 0 38 36" aria-hidden="true"><path d="M1 19H9L15 5L22 31L28 14L31 19H37" stroke="#69edc6" stroke-width="3" fill="none"/></svg>OpsPulse <small>Service desk</small><a href="/health" id="health">Checking API…</a></nav></header>
+<main>
+<section><h1>Incidents</h1><button class="primary" id="new">＋ New ticket</button></section>
+<div id="stats" aria-label="All tickets"></div>
+<article>
+<section><input type="search" id="query" placeholder="Search tickets…" aria-label="Search tickets">
+<select id="status" aria-label="Filter status"></select>
+<select id="priority" aria-label="Filter priority"></select>
+<button id="reset">Reset</button><button id="refresh">Refresh</button></section>
+<div class="scroll"><table><thead><tr><th>Incident</th><th>Priority</th><th>Status</th><th>Assigned to</th><th>Created</th></tr></thead><tbody></tbody></table></div>
+<p id="result" role="status">Loading…</p>
+</article>
+<footer>Local session · Tickets are cleared when Flask restarts.</footer>
+<p role="alert" id="error"></p>
+</main>
+<dialog aria-labelledby="heading"><form>
+<section><h2 id="heading"></h2><button type="button" id="cancel" aria-label="Close">✕</button></section>
+<label>Title<input name="title" required maxlength="150" pattern=".*\S.*"></label>
+<label>Description<textarea name="description" maxlength="4000" rows="3"></textarea></label>
+<section><label>Priority<select name="priority"></select></label><label>Status<select name="status"></select></label></section>
+<label>Category<input name="category" required maxlength="60" value="General"></label>
+<label>Assigned to<input name="assigned_to" maxlength="100" placeholder="Unassigned"></label>
+<p role="alert" id="warning"></p>
+<section><button id="remove" type="button">Delete</button><button class="primary">Save ticket</button></section>
+</form></dialog>
+</html>
