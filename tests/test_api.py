@@ -2,13 +2,30 @@ import unittest
 from unittest.mock import patch
 
 from app import create_app
+from sqlalchemy import create_engine
+from sqlalchemy.exc import OperationalError
+from app.services.tickets import tickets
 
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
-        self.app = create_app()
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        tickets.metadata.create_all(engine)
+        self.app = create_app(engine)
         self.client = self.app.test_client()
         self.url = "/api/tickets"
+
+    def test_ready(self):
+        self.assertEqual(self.client.get("/ready").status_code, 200)
+
+    def test_database_unavailable(self):
+        store = self.app.extensions["tickets"]
+        with patch.object(store, "probe", side_effect=OperationalError(
+            "SELECT 1", {}, RuntimeError("database offline")
+        )):
+            self.assertEqual(self.client.get("/health").status_code, 200)
+            self.assertEqual(self.client.get("/ready").status_code, 503)
 
     def test_dashboard(self):
         self.assertIn(b"New ticket", self.client.get("/dashboard").data)
@@ -42,6 +59,6 @@ class ApiTests(unittest.TestCase):
 
     @patch.dict("os.environ", APP_PORT="5050", LOG_LEVEL="warning")
     def test_config(self):
-        config = create_app().config
+        config = create_app(create_engine("sqlite://")).config
         self.assertEqual(config["APP_PORT"], 5050)
         self.assertEqual(config["LOG_LEVEL"], "WARNING")

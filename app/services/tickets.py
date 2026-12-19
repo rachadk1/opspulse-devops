@@ -1,6 +1,36 @@
 from datetime import datetime, timezone
-from itertools import count
-from threading import Lock
+import os
+from pathlib import Path
+
+from sqlalchemy import (Column, DateTime, Integer, MetaData, String, Table,
+                        URL, create_engine, select)
+
+
+tickets = Table(
+    "tickets", MetaData(),
+    Column("id", Integer, primary_key=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    *(Column(key, String, nullable=False) for key in
+      ("title", "description", "category", "assigned_to", "priority", "status")),
+)
+
+
+def database():
+    password = os.getenv("APP_DB_PASSWORD")
+    if not password:
+        password = (Path(__file__).resolve().parents[2] / ".app-password").read_text().strip()
+    url = URL.create("postgresql+psycopg", username="opspulse_app", password=password,
+                     host=os.getenv("DB_HOST", "127.0.0.1"), port=5432, database="opspulse")
+    return create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 3})
+
+
+def serialize(row):
+    if row is None:
+        raise KeyError("ticket")
+    data = dict(row)
+    data["reference"] = f"INC{data['id']:04d}"
+    data["created_at"] = data["created_at"].isoformat()
+    return data
 
 
 LIMITS = {"title": 150, "description": 4000, "category": 60, "assigned_to": 100}
@@ -31,44 +61,36 @@ def validate(data):
 
 
 class TicketStore:
-    """Temporary single-process storage. Replace with PostgreSQL in phase 03."""
+    def __init__(self, engine=None):
+        self.engine = engine if engine is not None else database()
 
-    def __init__(self):
-        self.records = {}
-        self.ids = count(1)
-        self.lock = Lock()
+    def probe(self):
+        with self.engine.connect() as conn:
+            conn.execute(select(tickets).limit(0))
+
+    def write(self, statement):
+        with self.engine.begin() as conn:
+            return serialize(conn.execute(statement.returning(tickets)).mappings().first())
 
     def create(self, data):
         fields = validate(data)
         if "title" not in fields:
             raise ValueError("title is required")
-        with self.lock:
-            number = next(self.ids)
-            ticket = {
-                "id": number, "reference": f"INC{number:04d}",
-                "created_at": datetime.now(timezone.utc).isoformat(),
-                "priority": "Medium", "status": "Open", "category": "General",
-                "assigned_to": "", "description": "", **fields,
-            }
-            self.records[number] = ticket
-            return ticket
+        values = dict(priority="Medium", status="Open", category="General",
+                      assigned_to="", description="", created_at=datetime.now(timezone.utc))
+        return self.write(tickets.insert().values(values | fields))
 
     def search(self, filters):
-        with self.lock:
-            return [t for t in self.records.values()
-                    if all(t[k] == v for k, v in filters.items())]
+        with self.engine.connect() as conn:
+            rows = conn.execute(select(tickets).filter_by(**filters).order_by(tickets.c.id))
+            return [serialize(row) for row in rows.mappings()]
 
     def get(self, number):
-        with self.lock:
-            return self.records[number]
+        with self.engine.connect() as conn:
+            return serialize(conn.execute(select(tickets).where(tickets.c.id == number)).mappings().first())
 
     def update(self, number, data):
-        fields = validate(data)
-        with self.lock:
-            ticket = self.records[number] | fields
-            self.records[number] = ticket
-            return ticket
+        return self.write(tickets.update().where(tickets.c.id == number).values(validate(data)))
 
     def delete(self, number):
-        with self.lock:
-            del self.records[number]
+        self.write(tickets.delete().where(tickets.c.id == number))

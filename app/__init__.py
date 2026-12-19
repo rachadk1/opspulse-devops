@@ -10,7 +10,7 @@ from .routes.tickets import tickets_bp
 from .services.tickets import TicketStore
 
 
-def create_app():
+def create_app(engine=None):
     app = Flask(__name__)
     app.config.update(settings())
     app.logger.setLevel(app.config["LOG_LEVEL"])
@@ -32,7 +32,18 @@ def create_app():
         return response
 
     app.register_blueprint(main_bp)
-    app.extensions["tickets"] = TicketStore()
+    app.extensions["tickets"] = TicketStore(engine)
+
+    from sqlalchemy.exc import SQLAlchemyError
+
+    @app.errorhandler(SQLAlchemyError)
+    def database_error(error):
+        return {"error": "Database unavailable"}, 503
+
+    @app.get("/ready")
+    def ready():
+        app.extensions["tickets"].probe()
+        return {"status": "ready"}
     app.register_blueprint(health_bp)
     app.register_blueprint(tickets_bp)
     return app
